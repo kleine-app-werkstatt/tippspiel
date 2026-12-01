@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b3d2e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Tippspiel">
+<title>Tippspiel-Prognosen</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <h1 id="title">Bundesliga</h1>
+  <button id="refresh" class="icon-btn" aria-label="Aktualisieren" title="Aktualisieren">⟳</button>
+</header>
+
+<main>
+  <section id="v-bl" class="view active">
+    <div id="bl-head" class="card"></div>
+    <div id="bl-list"></div>
+    <button id="bl-copy" class="btn primary wide">Alle Tipps kopieren</button>
+  </section>
+
+  <section id="v-nfl" class="view">
+    <div id="nfl-head" class="card"></div>
+    <div id="nfl-list"></div>
+    <button id="nfl-copy" class="btn primary wide">Alle Tipps kopieren</button>
+  </section>
+
+  <section id="v-stats" class="view">
+    <div id="st-bl" class="card"></div>
+  </section>
+
+  <section id="v-set" class="view">
+    <div class="card">
+      <h2>Punkteregeln Bundesliga</h2>
+      <div class="grid3">
+        <label>Exaktes Ergebnis<input id="r-exact" type="number" min="0" max="20" inputmode="numeric"></label>
+        <label>Tordifferenz<input id="r-diff" type="number" min="0" max="20" inputmode="numeric"></label>
+        <label>Tendenz<input id="r-tend" type="number" min="0" max="20" inputmode="numeric"></label>
+      </div>
+      <label class="check"><input type="checkbox" id="r-drawdiff"> Unentschieden richtig, aber nicht exakt (z. B. Tipp 1:1, Ergebnis 2:2) zählt als <b>Tordifferenz</b> statt nur als Tendenz</label>
+      <p class="small muted">Kicktipp-Standard ist 4 / 3 / 2. Wie Unentschieden gewertet werden, steht in den Regeln deiner Tipprunde (Kicktipp → Tipprunde → Regeln).</p>
+      <label class="row">Tipp-Art
+        <select id="r-mode">
+          <option value="ev">Meiste erwartete Punkte (empfohlen)</option>
+          <option value="ml">Wahrscheinlichstes Ergebnis</option>
+        </select>
+      </label>
+    </div>
+    <div class="card">
+      <h2>NFL</h2>
+      <label class="row">Exaktes Ergebnis anzeigen für
+        <select id="n-exact">
+          <option value="firstlast">Erstes und letztes Spiel der Woche</option>
+          <option value="all">Alle Spiele</option>
+        </select>
+      </label>
+    </div>
+    <div class="card">
+      <h2>So entstehen die Tipps</h2>
+      <p class="small">
+        <b>Bundesliga:</b> Aus den Wettquoten (Durchschnitt mehrerer Buchmacher, inkl. Über/Unter 2,5 Tore) werden die erwarteten Tore
+        beider Teams berechnet und daraus die Wahrscheinlichkeit jedes Ergebnisses. Getippt wird das Ergebnis mit den meisten
+        <i>erwarteten Punkten</i> nach deinen Regeln. Solange noch keine Quoten veröffentlicht sind (meist bis Di–Fr), rechnet ein
+        Modell aus allen Ergebnissen dieser und der letzten Saison.<br><br>
+        <b>NFL:</b> Siegwahrscheinlichkeit aus den Siegquoten (Moneyline), Ergebnis aus Spread und Over/Under, gerundet auf typische
+        Football-Ergebnisse. Ohne Quoten: Modell aus den Saisonergebnissen; ein ausfallender Stamm-Quarterback wird dann mit 6 Punkten berücksichtigt.<br><br>
+        <b>Ausfälle:</b> Quoten reagieren auf Verletzungen, Sperren und Aufstellungen meist innerhalb von Minuten – sie sind deshalb schon
+        eingerechnet. Die NFL-Verletzungsliste wird zusätzlich angezeigt.<br><br>
+        <b>Ehrlich:</b> Kein Modell sagt Ergebnisse sicher voraus. Langfristig holt man so aber mehr Punkte als mit Bauchgefühl – siehe „Bilanz“.
+      </p>
+      <p class="small muted">Datenquellen: OpenLigaDB, football-data.co.uk, nflverse. Keine Gewähr. Daten werden automatisch alle 3 Stunden aktualisiert.
+        Alles läuft auf diesem Gerät; keine Anmeldung, kein Tracking.</p>
+      <p class="small muted" id="ver"></p>
+    </div>
+  </section>
+</main>
+
+<nav class="tabs">
+  <button data-v="bl" class="active"><span>⚽</span>Bundesliga</button>
+  <button data-v="nfl"><span>🏈</span>NFL</button>
+  <button data-v="stats"><span>▦</span>Bilanz</button>
+  <button data-v="set"><span>⚙</span>Einstellungen</button>
+</nav>
+<div id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>

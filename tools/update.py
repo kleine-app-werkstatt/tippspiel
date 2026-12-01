@@ -17,6 +17,7 @@ import json
 import math
 import os
 import sys
+import time
 import unicodedata
 import urllib.request
 from zoneinfo import ZoneInfo
@@ -30,10 +31,16 @@ NOW = dt.datetime.now(dt.timezone.utc)
 ET = ZoneInfo("America/New_York")
 
 
-def fetch(url):
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "*/*"})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        return r.read().decode("utf-8-sig", "replace")
+def fetch(url, tries=3):
+    for i in range(tries):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "*/*"})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return r.read().decode("utf-8-sig", "replace")
+        except Exception:  # noqa: BLE001
+            if i == tries - 1:
+                raise
+            time.sleep(5 * (i + 1))
 
 
 def fetch_json(url):
@@ -402,11 +409,13 @@ def build_nfl():
     rt = nfl_ratings(games, season)
 
     inj = {}
+    inj_ok = False
     try:
         for r in fetch_csv(f"https://github.com/nflverse/nflverse-data/releases/download/injuries/injuries_{season}.csv"):
             if r.get("week") == str(week) and r.get("report_status") in ("Out", "Doubtful", "Questionable"):
                 inj.setdefault(r["team"], []).append({"name": r["full_name"], "pos": r["position"], "status": r["report_status"],
                                                       "injury": r.get("report_primary_injury") or r.get("practice_primary_injury") or ""})
+        inj_ok = True
         print(f"Verletzungen Woche {week}: {sum(map(len, inj.values()))} Einträge")
     except Exception as ex:  # noqa: BLE001
         print("Verletzungen nicht geladen:", ex)
@@ -455,7 +464,7 @@ def build_nfl():
         })
     n_odds = sum(1 for x in out if x["src"] == "odds")
     print(f"NFL {season} Woche {week}: {len(out)} Spiele, davon {n_odds} mit Quoten")
-    return {"season": season, "week": week, "games": out}
+    return {"season": season, "week": week, "injOk": inj_ok, "games": out}
 
 
 # ====================================================================== Speichern
