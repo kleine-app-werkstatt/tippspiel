@@ -219,6 +219,55 @@ def odds_from_row(r, closing=False):
     return None, None
 
 
+def bl_facts(finished, prev_finished, t1, t2):
+    """Fakten für den Spieltext: Tabelle, Form, Serien, Heim/Auswärts, direkter Vergleich (Team-IDs von OpenLigaDB)."""
+    games = []
+    for m in finished:
+        r = bl_result(m)
+        if r:
+            games.append((m["matchDateTimeUTC"], m["team1"]["teamId"], m["team2"]["teamId"], r[0], r[1]))
+    games.sort()
+    tab = {}
+    for _, h, a, gh, ga in games:
+        for t, gf, gagainst, home in ((h, gh, ga, True), (a, ga, gh, False)):
+            x = tab.setdefault(t, {"p": 0, "pts": 0, "gf": 0, "ga": 0, "form": [], "home": [0, 0, 0], "away": [0, 0, 0]})
+            res = 0 if gf > gagainst else 1 if gf == gagainst else 2
+            x["p"] += 1; x["gf"] += gf; x["ga"] += gagainst; x["pts"] += (3, 1, 0)[res]
+            x["form"].append("SUN"[res])
+            x["home" if home else "away"][res] += 1
+    order = sorted(tab, key=lambda t: (-tab[t]["pts"], -(tab[t]["gf"] - tab[t]["ga"]), -tab[t]["gf"]))
+    attack = sorted(tab, key=lambda t: -tab[t]["gf"] / max(1, tab[t]["p"]))
+    defense = sorted(tab, key=lambda t: tab[t]["ga"] / max(1, tab[t]["p"]))
+
+    def team(t, home):
+        x = tab.get(t)
+        if not x:
+            return None
+        f = x["form"]
+        def streak(cond):
+            n = 0
+            for c in reversed(f):
+                if not cond(c):
+                    break
+                n += 1
+            return n
+        return {"pos": order.index(t) + 1, "pts": x["pts"], "p": x["p"], "gf": x["gf"], "ga": x["ga"], "form": "".join(f[-5:]),
+                "win": streak(lambda c: c == "S"), "unb": streak(lambda c: c != "N"), "loss": streak(lambda c: c == "N"),
+                "winless": streak(lambda c: c != "S"), "rec": x["home"] if home else x["away"],
+                "att": attack.index(t) + 1, "def": defense.index(t) + 1}
+
+    h2h = []
+    for m in sorted(prev_finished + finished, key=lambda m: m["matchDateTimeUTC"], reverse=True):
+        ids = {m["team1"]["teamId"], m["team2"]["teamId"]}
+        r = bl_result(m)
+        if ids == {t1, t2} and r:
+            h2h.append({"d": m["matchDateTimeUTC"][:10], "h": m["team1"]["shortName"] or m["team1"]["teamName"],
+                        "a": m["team2"]["shortName"] or m["team2"]["teamName"], "hId": m["team1"]["teamId"], "r": list(r)})
+        if len(h2h) >= 3:
+            break
+    return {"h": team(t1, True), "a": team(t2, False), "n": len(tab), "h2h": h2h}
+
+
 def build_bl():
     season = NOW.year if NOW.month >= 7 else NOW.year - 1
     cur = fetch_json(f"https://api.openligadb.de/getmatchdata/bl1/{season}")
@@ -288,7 +337,18 @@ def build_bl():
         return e
 
     st = bl_strengths(prev + [m for m in cur if m.get("matchIsFinished")], NOW)
-    matches = [match_entry(m, odds, st) for m in cur if m["group"]["groupOrderID"] == md]
+    matches = []
+    fin_cur = [m for m in cur if m.get("matchIsFinished")]
+    fin_prev = [m for m in prev if m.get("matchIsFinished")]
+    for m in cur:
+        if m["group"]["groupOrderID"] == md:
+            e = match_entry(m, odds, st)
+            try:
+                e["facts"] = bl_facts(fin_cur, fin_prev, m["team1"]["teamId"], m["team2"]["teamId"])
+                e["hId"] = m["team1"]["teamId"]
+            except Exception as ex:  # noqa: BLE001
+                print("Fakten-Fehler", ex)
+            matches.append(e)
     matches.sort(key=lambda e: e["kickoff"])
     # Saisonbilanz: gespielte Spiele mit Schlussquoten
     past = []
@@ -386,6 +446,51 @@ def nfl_score(home_pts, away_pts, home_wins):
     return [best[1], best[2]]
 
 
+def nfl_facts(games, season, h, a, game):
+    reg = [g for g in games if int(g["season"]) == season and g["home_score"] != "" and g["game_type"] == "REG"]
+    reg.sort(key=lambda g: (g["gameday"], g["gametime"]))
+
+    def team(t, home):
+        w = l = tie = pf = pa = 0
+        form = []
+        loc = [0, 0]
+        for g in reg:
+            if t not in (g["home_team"], g["away_team"]):
+                continue
+            hs, as_ = int(g["home_score"]), int(g["away_score"])
+            mine, other = (hs, as_) if g["home_team"] == t else (as_, hs)
+            pf += mine; pa += other
+            c = "S" if mine > other else "N" if mine < other else "U"
+            form.append(c)
+            if c == "S": w += 1
+            elif c == "N": l += 1
+            else: tie += 1
+            if (g["home_team"] == t) == home:
+                loc[0 if c == "S" else 1] += 1
+        n = w + l + tie
+        st = 0
+        if form:
+            last = form[-1]
+            for c in reversed(form):
+                if c != last:
+                    break
+                st += 1
+        return {"w": w, "l": l, "t": tie, "pf": round(pf / n, 1) if n else None, "pa": round(pa / n, 1) if n else None,
+                "form": "".join(form[-5:]), "streak": (form[-1] if form else "") + str(st), "loc": loc}
+
+    last = None
+    for g in sorted(games, key=lambda g: g["gameday"], reverse=True):
+        if g["home_score"] != "" and {g["home_team"], g["away_team"]} == {h, a} and int(g["season"]) >= season - 3:
+            last = {"d": g["gameday"], "h": g["home_team"], "a": g["away_team"], "r": [int(g["home_score"]), int(g["away_score"])]}
+            break
+    return {"h": team(h, True), "a": team(a, False), "div": g_flag(game.get("div_game")), "last": last,
+            "restH": num(game.get("home_rest")), "restA": num(game.get("away_rest")), "loc": game.get("location")}
+
+
+def g_flag(v):
+    return str(v).strip() == "1"
+
+
 def build_nfl():
     games = fetch_csv("https://raw.githubusercontent.com/nflverse/nfldata/master/data/games.csv")
     open_seasons = [int(g["season"]) for g in games if g["home_score"] == ""]
@@ -460,7 +565,7 @@ def build_nfl():
             "pHome": round(ph_, 4), "src": src, "score": nfl_score(home_pts, away_pts, ph_ >= 0.5),
             "pts": [round(home_pts, 1), round(away_pts, 1)], "result": res,
             "injH": inj.get(h, []), "injA": inj.get(a, []), "qbOut": qb_out,
-            "stadium": g.get("stadium"), "roof": g.get("roof"),
+            "stadium": g.get("stadium"), "roof": g.get("roof"), "facts": nfl_facts(games, season, h, a, g),
         })
     n_odds = sum(1 for x in out if x["src"] == "odds")
     print(f"NFL {season} Woche {week}: {len(out)} Spiele, davon {n_odds} mit Quoten")
