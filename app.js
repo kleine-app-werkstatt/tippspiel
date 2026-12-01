@@ -1,7 +1,7 @@
 /* Tippspiel-Prognosen – Bundesliga & NFL. Daten: data/bl.json, data/nfl.json (automatisch aktualisiert). */
 "use strict";
 
-const APP_VERSION = "1.1 (01.12.2026)";
+const APP_VERSION = "1.2 (01.12.2026)";
 const KEY = "tipp.v1";
 const MAXG = 10;
 
@@ -103,6 +103,7 @@ function renderBL() {
         <div class="team a ${t.b > t.a ? "win" : ""}">${esc(m.away)}</div></div>
       <div class="probbar"><div class="h" style="width:${x.h * 100}%"></div><div class="d" style="width:${x.d * 100}%"></div><div class="a" style="width:${x.a * 100}%"></div></div>
       <div class="problbl"><span>Heimsieg <b>${pct(x.h)}</b></span><span>Remis <b>${pct(x.d)}</b></span><span>Auswärts <b>${pct(x.a)}</b></span></div>
+      ${(() => { const tx = blText(m, x); return `<p class="story">${tx.lead}</p><p class="story rec">${tx.rec}</p>`; })()}
       <div class="chips"><span class="chip">Ø ${dec(t.ev, 2)} Punkte</span><span class="chip">Tore erwartet ${dec(m.lh)} : ${dec(m.la)}</span>${resHtml}</div>
       <div class="details">${blDetails(m, x)}</div><div class="more">Details ▾</div>`;
     c.addEventListener("click", () => c.classList.toggle("open"));
@@ -117,6 +118,87 @@ function blDetails(m, x) {
     <div><h3 class="small">Wahrscheinlichste Ergebnisse</h3><table>${tops}</table></div>
     <div><h3 class="small">Beste Tipps</h3><table><tr><th>Tipp</th><th class="r">Ø Pkt.</th><th class="r">exakt</th></tr>${tips}</table></div></div>${odds}
     <p class="small muted">${esc(m.homeFull)} – ${esc(m.awayFull)}</p>`;
+}
+
+/* ------------------------------------------------------------ Spieltexte (automatisch aus Fakten) */
+const MON = ["Jan.", "Feb.", "März", "Apr.", "Mai", "Juni", "Juli", "Aug.", "Sep.", "Okt.", "Nov.", "Dez."];
+const monYear = (iso) => { const d = new Date(iso); return `${MON[d.getMonth()]} ${d.getFullYear()}`; };
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+function pickTop(list, n) { return list.filter(Boolean).sort((a, b) => b[0] - a[0]).slice(0, n).map((x) => x[1]); }
+
+function blText(m, x) {
+  const F = m.facts, H = esc(m.home), A = esc(m.away);
+  const out = [];
+  if (F?.h && F?.a) {
+    out.push(`${H} (${F.h.pos}., ${F.h.pts} Pkt.) empfängt ${A} (${F.a.pos}., ${F.a.pts} Pkt.).`);
+    const hl = [];
+    for (const [T, N, home] of [[F.h, H, true], [F.a, A, false]]) {
+      if (T.win >= 3) hl.push([T.win * 1.6, `${N} hat ${T.win} Spiele in Folge gewonnen.`]);
+      else if (T.unb >= 5) hl.push([T.unb, `${N} ist seit ${T.unb} Spielen ungeschlagen.`]);
+      if (T.loss >= 2) hl.push([T.loss * 2, `${N} hat die letzten ${T.loss} Spiele verloren.`]);
+      else if (T.winless >= 4) hl.push([T.winless * 1.2, `${N} wartet seit ${T.winless} Spielen auf einen Sieg.`]);
+      const [w, d, l] = T.rec, g = w + d + l, where = home ? "zu Hause" : "auswärts";
+      if (g >= 3 && l === 0) hl.push([3 + w, `${N} ist ${where} noch ungeschlagen (${w} S, ${d} U).`]);
+      else if (g >= 3 && w === 0) hl.push([3 + l, `${N} ist ${where} noch sieglos (${d} U, ${l} N).`]);
+      else if (g >= 4 && w / g >= 0.75) hl.push([3, `${N} gewann ${w} von ${g} Spielen ${where}.`]);
+      if (T.att === 1) hl.push([4, `${N} hat die beste Offensive der Liga (${T.gf} Tore).`]);
+      if (T.def === 1) hl.push([4, `${N} hat die beste Abwehr der Liga (nur ${T.ga} Gegentore).`]);
+      if (T.def >= F.n) hl.push([3.5, `${N} hat die schwächste Abwehr der Liga (${T.ga} Gegentore).`]);
+      if (T.att >= F.n) hl.push([3, `${N} hat die wenigsten Tore erzielt (${T.gf}).`]);
+    }
+    const gap = Math.abs(F.h.pos - F.a.pos);
+    if (gap >= 10) hl.push([gap / 2, `Tabellarisch trennen die beiden ${gap} Plätze.`]);
+    if (F.h2h?.length) {
+      const l = F.h2h[0];
+      hl.push([2.5, `Letztes Duell: ${esc(l.h)} – ${esc(l.a)} ${l.r[0]}:${l.r[1]} (${monYear(l.d)}).`]);
+    }
+    out.push(...pickTop(hl, 2));
+  }
+  const fav = x.h >= x.a ? H : A, pf = Math.max(x.h, x.a), who = m.src === "odds" ? "Die Buchmacher sehen" : "Das Modell sieht";
+  if (pf >= 0.6) out.push(`${who} ${fav} klar vorn (${pct(pf)} Siegchance).`);
+  else if (pf >= 0.45) out.push(`${who} ${fav} leicht vorn (${pct(pf)}), Remis ${pct(x.d)}.`);
+  else out.push(`${who} ein offenes Spiel (${pct(x.h)} / ${pct(x.d)} / ${pct(x.a)}).`);
+  const t = x.best, tot = m.lh + m.la;
+  let why;
+  if (t.a === t.b) why = "ausgeglichene Partie – hier bringt ein Remis die meisten Punkte";
+  else {
+    const winner = t.a > t.b ? H : A, margin = Math.abs(t.a - t.b);
+    why = margin >= 2 ? `deutlicher Sieg für ${winner} erwartet` : `knapper Sieg für ${winner} ist das punktbeste Szenario`;
+  }
+  if (tot >= 3.3) why += ", torreiches Spiel wahrscheinlich";
+  else if (tot <= 2.3) why += ", eher torarm";
+  return { lead: out.join(" "), rec: `<b>Empfehlung ${t.a}:${t.b}</b> – ${why}.` };
+}
+
+function nflText(g) {
+  const F = g.facts, H = esc(g.homeName), A = esc(g.awayName), out = [];
+  const rec = (T) => `${T.w}-${T.l}${T.t ? "-" + T.t : ""}`;
+  if (F?.h && F?.a) {
+    out.push(F.loc === "Neutral" ? `Die ${A} (${rec(F.a)}) treffen auf neutralem Platz auf die ${H} (${rec(F.h)}).`
+      : `Die ${A} (${rec(F.a)}) sind zu Gast bei den ${H} (${rec(F.h)}).`);
+    const hl = [];
+    for (const [T, N] of [[F.h, H], [F.a, A]]) {
+      const n = parseInt(T.streak.slice(1), 10) || 0;
+      if (T.streak[0] === "S" && n >= 3) hl.push([n * 1.5, `Die ${N} haben ${n} Spiele in Folge gewonnen.`]);
+      if (T.streak[0] === "N" && n >= 3) hl.push([n * 1.5, `Die ${N} haben ${n} Spiele in Folge verloren.`]);
+      if (T.pf >= 27) hl.push([T.pf - 23, `Die ${N} haben eine starke Offense (Ø ${dec(T.pf)} Punkte).`]);
+      if (T.pa != null && T.pa <= 17.5) hl.push([22 - T.pa, `Die ${N} haben eine starke Defense (nur Ø ${dec(T.pa)} Gegenpunkte).`]);
+    }
+    if (F.div) hl.push([3.5, "Divisionsduell – solche Spiele sind oft enger als erwartet."]);
+    if (F.restH != null && F.restA != null && Math.abs(F.restH - F.restA) >= 3) {
+      const more = F.restH > F.restA ? H : A;
+      hl.push([3, `Die ${more} hatten ${Math.abs(F.restH - F.restA)} Tage mehr Pause.`]);
+    }
+    if (F.last) hl.push([2, `Letztes Duell: ${esc(F.last.a)} ${F.last.r[1]} @ ${esc(F.last.h)} ${F.last.r[0]} (${monYear(F.last.d)}).`]);
+    out.push(...pickTop(hl, 2));
+  }
+  if (g.qbOut?.length) out.push(`Achtung, Quarterback betroffen: ${esc(g.qbOut.join(", "))}.`);
+  const homeWin = g.pHome >= 0.5, p = homeWin ? g.pHome : 1 - g.pHome, fav = homeWin ? H : A;
+  out.push(`${g.src === "odds" ? "Die Buchmacher sehen" : "Das Modell sieht"} die ${fav} ${p >= 0.75 ? "klar" : p >= 0.6 ? "" : "knapp"} vorn (${dec(Math.abs(g.spread))} Punkte, ${pct(p)}).`.replace("  ", " "));
+  if (g.total >= 49) out.push(`Over/Under ${dec(g.total)} – ein punktereiches Spiel wird erwartet.`);
+  else if (g.total <= 39) out.push(`Over/Under ${dec(g.total)} – eher ein Defensivspiel.`);
+  const why = p >= 0.75 ? "klarer Favorit" : p >= 0.6 ? "Favorit, aber kein Selbstläufer" : "fast ein Münzwurf, knappe Entscheidung";
+  return { lead: out.join(" "), rec: `<b>Empfehlung: ${fav}</b> – ${why}.` };
 }
 
 /* ------------------------------------------------------------ NFL */
@@ -149,6 +231,7 @@ function renderNFL() {
         <div class="team a ${homeWin ? "win" : ""}">${esc(g.homeName)}<small>Heim</small></div></div>
       <div class="probbar"><div class="a" style="width:${(1 - g.pHome) * 100}%;border-radius:4px 0 0 4px;background:var(--away)"></div><div class="h" style="width:${g.pHome * 100}%;border-radius:0 4px 4px 0"></div></div>
       <div class="problbl"><span>${esc(g.away)} <b>${pct(1 - g.pHome)}</b></span><span><b>${pct(g.pHome)}</b> ${esc(g.home)}</span></div>
+      ${(() => { const tx = nflText(g); return `<p class="story">${tx.lead}</p><p class="story rec">${tx.rec}</p>`; })()}
       <div class="chips"><span class="chip">Sieger: ${esc(homeWin ? g.homeName : g.awayName)} (${pct(pw)})</span>
         ${exact ? "" : `<span class="chip">Ergebnis-Idee ${g.score[1]}:${g.score[0]}</span>`}
         ${N.injOk ? `<span class="chip">Verletzt raus: ${esc(g.away)} ${out(g.injA)} · ${esc(g.home)} ${out(g.injH)}</span>` : ""}${qb}${res}</div>

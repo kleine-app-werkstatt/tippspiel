@@ -12,3 +12,5 @@ Private PWA (iPhone) des Nutzers: Bundesliga- und NFL-Tipps zum Übertragen in K
 - NFL: Nutzer tippt erstes + letztes Spiel exakt, sonst nur Sieger (Einstellung). Exakter Tipp = Spread/Total auf typische Scores gerundet.
 - Bei Änderungen `VERSION` in `sw.js` und `APP_VERSION` in `app.js` erhöhen.
 - Ehrlich bleiben: Quoten enthalten Ausfälle bereits; kein Modell sagt Ergebnisse sicher voraus.
+- Spieltexte: `update.py` liefert `facts` je Spiel (Tabelle, Form, Serien, Heim/Auswärts, direkter Vergleich; NFL: Bilanz, Serie,
+  Ø Punkte, Division, Pause, letztes Duell). `blText()`/`nflText()` in app.js bauen daraus regelbasiert 2–4 Sätze + Empfehlung (keine KI, keine Kosten).
