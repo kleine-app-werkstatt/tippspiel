@@ -1,7 +1,7 @@
 /* Tippspiel-Prognosen – Bundesliga & NFL. Daten: data/bl.json, data/nfl.json (automatisch aktualisiert). */
 "use strict";
 
-const APP_VERSION = "1.0 (01.12.2026)";
+const APP_VERSION = "1.1 (01.12.2026)";
 const KEY = "tipp.v1";
 const MAXG = 10;
 
@@ -15,7 +15,7 @@ const fmtKick = (iso) => { if (!iso) return ""; const d = new Date(iso); return 
 const fmtStamp = (iso) => iso ? new Date(iso).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : "–";
 
 /* ------------------------------------------------------------ Speicher */
-const DEFAULTS = { rules: { exact: 4, diff: 3, tend: 2, drawDiff: false, mode: "ev" }, nflExact: "firstlast", bl: null, nfl: null, view: "bl" };
+const DEFAULTS = { rules: { exact: 4, diff: 3, tend: 2, drawDiff: false, mode: "ev", noDraw: false }, nflExact: "firstlast", bl: null, nfl: null, view: "bl" };
 let db = (() => {
   try { const r = JSON.parse(localStorage.getItem(KEY) || "null"); if (r) return { ...DEFAULTS, ...r, rules: { ...DEFAULTS.rules, ...r.rules } }; } catch (e) { /* leer */ }
   return JSON.parse(JSON.stringify(DEFAULTS));
@@ -46,10 +46,12 @@ function analyse(lh, la, rho, R) {
   const tips = [];
   for (let x = 0; x <= 5; x++) for (let y = 0; y <= 5; y++) {
     let ev = 0; m.forEach((row, i) => row.forEach((v, j) => (ev += v * points(x, y, i, j, R))));
+    if (R.noDraw && x === y) continue;
     tips.push({ a: x, b: y, ev, p: m[x][y] });
   }
   tips.sort((p, q) => q.ev - p.ev);
-  const best = R.mode === "ml" ? { a: cells[0][0], b: cells[0][1], p: cells[0][2], ev: tips.find((t) => t.a === cells[0][0] && t.b === cells[0][1])?.ev ?? 0 } : tips[0];
+  const ml = cells.find(([i, j]) => !(R.noDraw && i === j));
+  const best = R.mode === "ml" ? { a: ml[0], b: ml[1], p: ml[2], ev: tips.find((t) => t.a === ml[0] && t.b === ml[1])?.ev ?? 0 } : tips[0];
   return { h, d, a, top: cells.slice(0, 8), tips, best };
 }
 
@@ -223,6 +225,7 @@ function bindSettings() {
     const e = $(id); e.value = R[k];
     e.addEventListener("change", () => { R[k] = Math.max(0, Math.min(20, parseInt(e.value, 10) || 0)); e.value = R[k]; save(); renderAll(); });
   }
+  const nd = $("#r-nodraw"); nd.checked = R.noDraw; nd.addEventListener("change", () => { R.noDraw = nd.checked; save(); renderAll(); toast(R.noDraw ? "Remis werden nicht mehr getippt" : "Remis wieder erlaubt"); });
   const dd = $("#r-drawdiff"); dd.checked = R.drawDiff; dd.addEventListener("change", () => { R.drawDiff = dd.checked; save(); renderAll(); });
   const md = $("#r-mode"); md.value = R.mode; md.addEventListener("change", () => { R.mode = md.value; save(); renderAll(); });
   const nx = $("#n-exact"); nx.value = db.nflExact; nx.addEventListener("change", () => { db.nflExact = nx.value; save(); renderAll(); });
