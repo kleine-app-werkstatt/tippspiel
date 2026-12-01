@@ -20,6 +20,8 @@ import sys
 import time
 import unicodedata
 import urllib.request
+
+import trivia
 from zoneinfo import ZoneInfo
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -31,10 +33,10 @@ NOW = dt.datetime.now(dt.timezone.utc)
 ET = ZoneInfo("America/New_York")
 
 
-def fetch(url, tries=3):
+def fetch(url, tries=3, ua=None):
     for i in range(tries):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "*/*"})
+            req = urllib.request.Request(url, headers={"User-Agent": ua or UA, "Accept": "*/*"})
             with urllib.request.urlopen(req, timeout=60) as r:
                 return r.read().decode("utf-8-sig", "replace")
         except Exception:  # noqa: BLE001
@@ -340,12 +342,21 @@ def build_bl():
     matches = []
     fin_cur = [m for m in cur if m.get("matchIsFinished")]
     fin_prev = [m for m in prev if m.get("matchIsFinished")]
+    cache_dir = os.path.join(DATA, "cache")
+    hist = trivia.load_history(fetch_json, bl_result, cache_dir, season) + trivia.compact(fin_prev, bl_result) + trivia.compact(fin_cur, bl_result)
+    print(f"Historie: {len(hist)} Bundesliga-Spiele")
+    S = trivia.BLSeason(fin_cur)
+    md_games = [m for m in cur if m["group"]["groupOrderID"] == md]
+    qids = sorted({t.get("wikidataId") for m in md_games for t in (m["team1"], m["team2"]) if t.get("wikidataId")})
+    wiki = trivia.wikidata(lambda u: fetch(u, ua="tippspiel-app/1.0 (private, non-commercial; GitHub Actions)"), cache_dir, qids)
     for m in cur:
         if m["group"]["groupOrderID"] == md:
             e = match_entry(m, odds, st)
             try:
                 e["facts"] = bl_facts(fin_cur, fin_prev, m["team1"]["teamId"], m["team2"]["teamId"])
                 e["hId"] = m["team1"]["teamId"]
+                e["trivia"] = trivia.bl_trivia(S, hist, m["team1"]["teamId"], m["team2"]["teamId"], e["home"], e["away"], wiki,
+                                               m["team1"].get("wikidataId"), m["team2"].get("wikidataId"))
             except Exception as ex:  # noqa: BLE001
                 print("Fakten-Fehler", ex)
             matches.append(e)
@@ -512,6 +523,7 @@ def build_nfl():
     week = open_weeks[0]
     wk = sorted([g for g in sg if int(g["week"]) == week], key=lambda g: (kickoff(g) or NOW, g["game_id"]))
     rt = nfl_ratings(games, season)
+    stats = trivia.nfl_stats(fetch_csv, season)
 
     inj = {}
     inj_ok = False
@@ -566,6 +578,7 @@ def build_nfl():
             "pts": [round(home_pts, 1), round(away_pts, 1)], "result": res,
             "injH": inj.get(h, []), "injA": inj.get(a, []), "qbOut": qb_out,
             "stadium": g.get("stadium"), "roof": g.get("roof"), "facts": nfl_facts(games, season, h, a, g),
+            "trivia": trivia.nfl_trivia(games, season, h, a, NFL_TEAMS.get(h, h), NFL_TEAMS.get(a, a), stats, g),
         })
     n_odds = sum(1 for x in out if x["src"] == "odds")
     print(f"NFL {season} Woche {week}: {len(out)} Spiele, davon {n_odds} mit Quoten")
