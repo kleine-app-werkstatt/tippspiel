@@ -1,7 +1,7 @@
 /* Tippspiel-Prognosen – Bundesliga & NFL. Daten: data/bl.json, data/nfl.json (automatisch aktualisiert). */
 "use strict";
 
-const APP_VERSION = "1.3 (01.12.2026)";
+const APP_VERSION = "1.4 (01.12.2026)";
 const KEY = "tipp.v1";
 const MAXG = 10;
 
@@ -103,10 +103,9 @@ function renderBL() {
         <div class="team a ${t.b > t.a ? "win" : ""}">${esc(m.away)}</div></div>
       <div class="probbar"><div class="h" style="width:${x.h * 100}%"></div><div class="d" style="width:${x.d * 100}%"></div><div class="a" style="width:${x.a * 100}%"></div></div>
       <div class="problbl"><span>Heimsieg <b>${pct(x.h)}</b></span><span>Remis <b>${pct(x.d)}</b></span><span>Auswärts <b>${pct(x.a)}</b></span></div>
-      ${(() => { const tx = blText(m, x); return `<p class="story">${tx.lead}</p><p class="story rec">${tx.rec}</p>`; })()}
+      ${(() => { const tx = blText(m, x); return `<p class="story rec">${tx.rec}</p>
       <div class="chips"><span class="chip">Ø ${dec(t.ev, 2)} Punkte</span><span class="chip">Tore erwartet ${dec(m.lh)} : ${dec(m.la)}</span>${resHtml}</div>
-      <div class="details">${blDetails(m, x)}</div><div class="more">Details ▾</div>`;
-    c.addEventListener("click", () => c.classList.toggle("open"));
+      ${drops(tx.lead, m.trivia, blDetails(m, x))}`; })()}`;
     list.appendChild(c);
   }
 }
@@ -118,6 +117,12 @@ function blDetails(m, x) {
     <div><h3 class="small">Wahrscheinlichste Ergebnisse</h3><table>${tops}</table></div>
     <div><h3 class="small">Beste Tipps</h3><table><tr><th>Tipp</th><th class="r">Ø Pkt.</th><th class="r">exakt</th></tr>${tips}</table></div></div>${odds}
     <p class="small muted">${esc(m.homeFull)} – ${esc(m.awayFull)}</p>`;
+}
+
+function drops(lead, trivia, numbers) {
+  const tri = trivia?.length ? `<details class="drop"><summary>🤓 Schlaumeier-Wissen</summary><ul class="trivia">${trivia.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></details>` : "";
+  return `<details class="drop"><summary>📋 Analyse</summary><p class="story">${lead}</p></details>${tri}
+    <details class="drop"><summary>📊 Zahlen &amp; Wahrscheinlichkeiten</summary>${numbers}</details>`;
 }
 
 /* ------------------------------------------------------------ Spieltexte (automatisch aus Fakten) */
@@ -202,19 +207,18 @@ function nflText(g) {
 }
 
 /* ------------------------------------------------------------ NFL */
-function nflShowExact(i, n) { return db.nflExact === "all" || i === 0 || i === n - 1; }
+const nflKey = (i, n) => i === 0 || i === n - 1;   // erstes/letztes Spiel: in Kicktipp exakt tippen
 function renderNFL() {
   const N = db.nfl, head = $("#nfl-head"), list = $("#nfl-list");
   if (!N) { head.innerHTML = `<div class="empty">Noch keine Daten. Oben auf ⟳ tippen.</div>`; list.innerHTML = ""; return; }
   const nOdds = N.games.filter((g) => g.src === "odds").length;
   head.innerHTML = `<h2>Woche ${N.week} · Saison ${N.season}</h2><div class="small muted">Stand ${fmtStamp(N.updated)} · Zeiten in deutscher Zeit</div>
     <div class="chips"><span class="chip ${nOdds === N.games.length ? "ok" : "warn"}">Quoten für ${nOdds} von ${N.games.length} Spielen</span>
-    <span class="chip">Exakt: ${db.nflExact === "all" ? "alle Spiele" : "erstes &amp; letztes Spiel"}</span>
     ${!N.injOk ? `<span class="chip warn">Verletzungsliste gerade nicht abrufbar</span>` : !N.games.some((g) => g.injH.length || g.injA.length) ? `<span class="chip warn">Verletzungsberichte erscheinen ab Mi/Do</span>` : ""}</div>`;
   list.innerHTML = "";
   N.games.forEach((g, i) => {
     const homeWin = g.pHome >= 0.5, pw = homeWin ? g.pHome : 1 - g.pHome;
-    const exact = nflShowExact(i, N.games.length);
+    const key = nflKey(i, N.games.length);
     const c = el("div", "card match");
     const out = (arr) => arr.filter((x) => x.status === "Out").length;
     const qb = g.qbOut?.length ? `<span class="chip bad">QB fraglich/raus: ${esc(g.qbOut.join(", "))}</span>` : "";
@@ -224,19 +228,17 @@ function renderNFL() {
       const right = g.result[0] !== g.result[1] && hw === homeWin;
       res = `<span class="chip ${right ? "ok" : "bad"}">Ergebnis ${g.result[1]}:${g.result[0]} · Sieger ${right ? "richtig" : "falsch"}</span>`;
     }
-    const tip = exact ? `${g.score[1]}:${g.score[0]}` : (homeWin ? g.home : g.away);
-    c.innerHTML = `<div class="when"><span>${fmtKick(g.kickoff)}${i === 0 ? " · erstes Spiel" : i === N.games.length - 1 ? " · letztes Spiel" : ""}</span><span>${g.src === "odds" ? "Quoten" : "Modell"}</span></div>
+    c.innerHTML = `<div class="when"><span>${fmtKick(g.kickoff)}</span><span>${g.src === "odds" ? "Quoten" : "Modell"}</span></div>
+      ${key ? `<div class="keygame">${i === 0 ? "Erstes" : "Letztes"} Spiel der Woche – exakt tippen</div>` : ""}
       <div class="teams"><div class="team h ${!homeWin ? "win" : ""}">${esc(g.awayName)}<small>Auswärts</small></div>
-        <div class="tip ${exact ? "" : "nfl"}">${esc(tip)}<small>${exact ? "TIPP" : "SIEGER"}</small></div>
+        <div class="tip">${g.score[1]}:${g.score[0]}<small>${esc(homeWin ? g.home : g.away)} GEWINNT</small></div>
         <div class="team a ${homeWin ? "win" : ""}">${esc(g.homeName)}<small>Heim</small></div></div>
       <div class="probbar"><div class="a" style="width:${(1 - g.pHome) * 100}%;border-radius:4px 0 0 4px;background:var(--away)"></div><div class="h" style="width:${g.pHome * 100}%;border-radius:0 4px 4px 0"></div></div>
       <div class="problbl"><span>${esc(g.away)} <b>${pct(1 - g.pHome)}</b></span><span><b>${pct(g.pHome)}</b> ${esc(g.home)}</span></div>
-      ${(() => { const tx = nflText(g); return `<p class="story">${tx.lead}</p><p class="story rec">${tx.rec}</p>`; })()}
+      ${(() => { const tx = nflText(g); return `<p class="story rec">${tx.rec}</p>
       <div class="chips"><span class="chip">Sieger: ${esc(homeWin ? g.homeName : g.awayName)} (${pct(pw)})</span>
-        ${exact ? "" : `<span class="chip">Ergebnis-Idee ${g.score[1]}:${g.score[0]}</span>`}
         ${N.injOk ? `<span class="chip">Verletzt raus: ${esc(g.away)} ${out(g.injA)} · ${esc(g.home)} ${out(g.injH)}</span>` : ""}${qb}${res}</div>
-      <div class="details">${nflDetails(g)}</div><div class="more">Details ▾</div>`;
-    c.addEventListener("click", () => c.classList.toggle("open"));
+      ${drops(tx.lead, g.trivia, nflDetails(g))}`; })()}`;
     list.appendChild(c);
   });
 }
@@ -297,7 +299,7 @@ $("#nfl-copy").addEventListener("click", () => {
   const N = db.nfl; if (!N) return;
   copy(`NFL Woche ${N.week}\n` + N.games.map((g, i) => {
     const w = g.pHome >= 0.5 ? g.homeName : g.awayName;
-    return nflShowExact(i, N.games.length) ? `${g.awayName} ${g.score[1]} @ ${g.homeName} ${g.score[0]}  (Sieger ${w})` : `${g.awayName} @ ${g.homeName}: ${w}`;
+    return `${nflKey(i, N.games.length) ? "★ " : ""}${g.awayName} ${g.score[1]} @ ${g.homeName} ${g.score[0]}  (Sieger ${w})`;
   }).join("\n"));
 });
 
@@ -311,7 +313,6 @@ function bindSettings() {
   const nd = $("#r-nodraw"); nd.checked = R.noDraw; nd.addEventListener("change", () => { R.noDraw = nd.checked; save(); renderAll(); toast(R.noDraw ? "Remis werden nicht mehr getippt" : "Remis wieder erlaubt"); });
   const dd = $("#r-drawdiff"); dd.checked = R.drawDiff; dd.addEventListener("change", () => { R.drawDiff = dd.checked; save(); renderAll(); });
   const md = $("#r-mode"); md.value = R.mode; md.addEventListener("change", () => { R.mode = md.value; save(); renderAll(); });
-  const nx = $("#n-exact"); nx.value = db.nflExact; nx.addEventListener("change", () => { db.nflExact = nx.value; save(); renderAll(); });
   $("#ver").textContent = "Version " + APP_VERSION;
 }
 

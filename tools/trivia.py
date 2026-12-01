@@ -17,6 +17,14 @@ def fmt_date(iso):
     return f"{d.day}. {MON[d.month - 1]} {d.year}"
 
 
+def siege(n):
+    return f"{n} Sieg" if n == 1 else f"{n} Siege"
+
+
+def dot(t):
+    return t if t.endswith(".") else t + "."
+
+
 def de_int(n):
     return f"{int(n):,}".replace(",", ".")
 
@@ -172,7 +180,7 @@ def bl_trivia(S, hist, t1, t2, n1, n2, wiki, w1, w2):
         top_late = max(S.late.values())
         for tid, name in ((t1, n1), (t2, n2)):
             if S.late[tid] >= 3 and S.late[tid] == top_late:
-                out.append(f"{name} trifft gern spät: {S.late[tid]} Tore ab der 80. Minute – Bestwert der Liga.")
+                out.append(f"{name} trifft gern spät: {S.late[tid]} Tore ab der 80. Minute – Liga-Bestwert.")
         top_la = max(S.late_against.values()) if S.late_against else 0
         for tid, name in ((t1, n1), (t2, n2)):
             if S.late_against[tid] >= 3 and S.late_against[tid] == top_la:
@@ -181,7 +189,7 @@ def bl_trivia(S, hist, t1, t2, n1, n2, wiki, w1, w2):
         top_p = max(S.pens.values())
         for tid, name in ((t1, n1), (t2, n2)):
             if S.pens[tid] >= 3 and S.pens[tid] == top_p:
-                out.append(f"{name} hat schon {S.pens[tid]} Elfmetertore erzielt – mehr als jedes andere Team.")
+                out.append(f"{name} hat schon {S.pens[tid]} Elfmetertore erzielt – Liga-Bestwert.")
     for tid, name in ((t1, n1), (t2, n2)):
         f = S.fastest.get(tid)
         if f and f[0] is not None and f[0] <= 5:
@@ -206,7 +214,7 @@ def bl_trivia(S, hist, t1, t2, n1, n2, wiki, w1, w2):
             if best is None or diff > best[0]:
                 best = (diff, g)
         since = min(g[0] for g in games)[:4]
-        out.append(f"Bundesliga-Bilanz seit {since}: {len(games)} Duelle – {n1} {w} Siege, {d} Remis, {n2} {l} Siege.")
+        out.append(f"Bundesliga-Bilanz seit {since}: {len(games)} Duelle – {n1} {siege(w)}, {d} Remis, {n2} {siege(l)}.")
         if best and best[0] >= 3:
             g = best[1]
             out.append(f"Höchster Sieg in diesem Duell: {g[2]} – {g[4]} {g[5]}:{g[6]} ({fmt_date(g[0])}).")
@@ -278,7 +286,7 @@ def nfl_trivia(games, season, h, a, hn, an, stats, game):
         wa = sum(1 for g in dl if (int(g["home_score"]) > int(g["away_score"])) == (g["home_team"] == a) and g["home_score"] != g["away_score"])
         ties = sum(1 for g in dl if g["home_score"] == g["away_score"])
         wh = len(dl) - wa - ties
-        out.append(f"Direkter Vergleich seit 1999: {len(dl)} Spiele – {an} {wa} Siege, {hn} {wh} Siege" + (f", {ties} Unentschieden." if ties else "."))
+        out.append(f"Direkter Vergleich seit 1999: {len(dl)} Spiele – {an} {siege(wa)}, {hn} {siege(wh)}" + (f", {ties} Unentschieden." if ties else "."))
         po = [g for g in dl if g["game_type"] != "REG"]
         if po:
             g = max(po, key=lambda g: g["gameday"])
@@ -315,7 +323,7 @@ def nfl_trivia(games, season, h, a, hn, an, stats, game):
         if last:
             qb = last["home_qb_name"] if last["home_team"] == t else last["away_qb_name"]
             if qb:
-                out.append(f"Quarterback der {n} im letzten Spiel: {qb}.")
+                out.append(dot(f"Quarterback der {n} im letzten Spiel: {qb}"))
     # Spielerstatistik
     if stats:
         pass_rank = sorted([s for s in stats if s.get("passing_yards")], key=lambda s: -s["passing_yards"])
@@ -328,7 +336,7 @@ def nfl_trivia(games, season, h, a, hn, an, stats, game):
             p = top("passing_yards")
             if p:
                 r = pass_rank.index(p) + 1
-                parts.append(f"{p['name']} {de_int(p['passing_yards'])} Passing-Yards, {int(p.get('passing_tds', 0))} TDs" + (f" (Platz {r} der Liga)" if r <= 5 else ""))
+                parts.append(f"{p['name']} {de_int(p['passing_yards'])} Passing-Yards, {int(p.get('passing_tds', 0))} TDs" + (f" (Platz {r} der Liga bei den Passing-Yards)" if r <= 5 else ""))
             ru = top("rushing_yards")
             if ru and ru["rushing_yards"] >= 200:
                 parts.append(f"{ru['name']} {de_int(ru['rushing_yards'])} Rushing-Yards")
@@ -340,10 +348,10 @@ def nfl_trivia(games, season, h, a, hn, an, stats, game):
                 v = sk.get("def_sacks") or sk.get("sacks")
                 parts.append(f"{sk['name']} {str(round(v, 1)).replace('.0', '').replace('.', ',')} Sacks")
             if parts:
-                out.append(f"Top-Spieler {n}: " + " · ".join(parts) + ".")
+                out.append(dot(f"Top-Spieler {n}: " + " · ".join(parts)))
     # Stadion
     if game.get("stadium"):
-        roof = {"dome": "Halle", "closed": "Dach geschlossen", "retractable": "Schiebedach", "open": "offenes Dach", "outdoors": "unter freiem Himmel"}.get(game.get("roof"), "")
+        roof = {"dome": "Halle", "closed": "Dach geschlossen", "retractable": "Schiebedach", "open": "offenes Dach", "outdoors": "unter freiem Himmel", "retractable": "Schiebedach"}.get(game.get("roof"), "")
         surf = "Naturrasen" if game.get("surface") == "grass" else "Kunstrasen" if game.get("surface") else ""
         extra = ", ".join(x for x in (roof, surf) if x)
         out.append(f"Spielort: {game['stadium']}" + (f" ({extra})" if extra else "") + ".")

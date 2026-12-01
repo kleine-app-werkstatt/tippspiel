@@ -9,8 +9,11 @@ Private PWA (iPhone) des Nutzers: Bundesliga- und NFL-Tipps zum Übertragen in K
   (games.csv: spread_line positiv = Heimteam favorisiert; injuries_{season}.csv). ESPN blockt Abrufe ohne Browser-UA; nicht genutzt.
 - Fußball: Dixon-Coles-Poisson (RHO −0,10), lh/la an 1X2 + Über/Unter 2,5 angepasst; ohne Quoten Teamstärken-Modell. App wählt Tipp mit
   max. erwarteten Punkten (Regeln einstellbar, Standard 4/3/2, Remis ≠ Tordifferenz).
-- NFL: Nutzer tippt erstes + letztes Spiel exakt, sonst nur Sieger (Einstellung). Exakter Tipp = Spread/Total auf typische Scores gerundet.
+- NFL: exaktes Ergebnis + Sieger für alle Spiele; erstes/letztes Spiel markiert (Nutzer tippt die in Kicktipp exakt). Score = Spread/Total auf typische Scores gerundet.
 - Bei Änderungen `VERSION` in `sw.js` und `APP_VERSION` in `app.js` erhöhen.
 - Ehrlich bleiben: Quoten enthalten Ausfälle bereits; kein Modell sagt Ergebnisse sicher voraus.
 - Spieltexte: `update.py` liefert `facts` je Spiel (Tabelle, Form, Serien, Heim/Auswärts, direkter Vergleich; NFL: Bilanz, Serie,
   Ø Punkte, Division, Pause, letztes Duell). `blText()`/`nflText()` in app.js bauen daraus regelbasiert 2–4 Sätze + Empfehlung (keine KI, keine Kosten).
+- Karten: Empfehlung sichtbar, darunter aufklappbar „Analyse“, „Schlaumeier-Wissen“ (`tools/trivia.py`: Torjäger, späte Tore, Bilanz seit 2010
+  aus gecachten Saisons `data/cache/`, Wikidata Stadion/Gründung (wöchentlich, 1 Versuch wegen Rate-Limit); NFL: Bilanz seit 1999, SB-Siege,
+  Coaches, letzter QB, Spielerstatistik `stats_player_week_{season}.csv`), „Zahlen & Wahrscheinlichkeiten“.

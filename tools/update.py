@@ -348,7 +348,7 @@ def build_bl():
     S = trivia.BLSeason(fin_cur)
     md_games = [m for m in cur if m["group"]["groupOrderID"] == md]
     qids = sorted({t.get("wikidataId") for m in md_games for t in (m["team1"], m["team2"]) if t.get("wikidataId")})
-    wiki = trivia.wikidata(lambda u: fetch(u, ua="tippspiel-app/1.0 (private, non-commercial; GitHub Actions)"), cache_dir, qids)
+    wiki = trivia.wikidata(lambda u: fetch(u, tries=1, ua="tippspiel-app/1.0 (private, non-commercial; GitHub Actions)"), cache_dir, qids)
     for m in cur:
         if m["group"]["groupOrderID"] == md:
             e = match_entry(m, odds, st)
