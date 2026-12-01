@@ -126,7 +126,7 @@ function renderNFL() {
   head.innerHTML = `<h2>Woche ${N.week} · Saison ${N.season}</h2><div class="small muted">Stand ${fmtStamp(N.updated)} · Zeiten in deutscher Zeit</div>
     <div class="chips"><span class="chip ${nOdds === N.games.length ? "ok" : "warn"}">Quoten für ${nOdds} von ${N.games.length} Spielen</span>
     <span class="chip">Exakt: ${db.nflExact === "all" ? "alle Spiele" : "erstes &amp; letztes Spiel"}</span>
-    ${N.injOk ? "" : `<span class="chip warn">Verletzungsliste gerade nicht abrufbar</span>`}</div>`;
+    ${!N.injOk ? `<span class="chip warn">Verletzungsliste gerade nicht abrufbar</span>` : !N.games.some((g) => g.injH.length || g.injA.length) ? `<span class="chip warn">Verletzungsberichte erscheinen ab Mi/Do</span>` : ""}</div>`;
   list.innerHTML = "";
   N.games.forEach((g, i) => {
     const homeWin = g.pHome >= 0.5, pw = homeWin ? g.pHome : 1 - g.pHome;
